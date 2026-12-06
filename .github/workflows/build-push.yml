@@ -33,7 +33,7 @@ jobs:
   # code == 'false' only for PRs that touch nothing but Dewey learnings
   # or a gh-hud toolkit rollout's .opencode/ files. Pushes are always 'true'.
   scope:
-    uses: jflowers/ship/.github/workflows/pr-scope.yml@3b0ce8bf47183be402df9eaec16644c213eee5f7 # v0.12.0
+    uses: jflowers/ship/.github/workflows/pr-scope.yml@89679f740f9a24b84eeb70d28ccefec616313f01 # v0.13.0
     permissions:
       contents: read
 
@@ -43,7 +43,7 @@ jobs:
     # Pushes (main, tags) build and push whatever scope did; only pull
     # requests consult it.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code == 'true') }}
-    uses: jflowers/ship/.github/workflows/container-image.yml@7c6c0e199099d732e0db93c8c9d86b0064c2759c # v0.9.0
+    uses: jflowers/ship/.github/workflows/container-image.yml@89679f740f9a24b84eeb70d28ccefec616313f01 # v0.13.0
     with:
       image: quay.io/unbound-force/opencode-dev
       containerfile: Containerfile
