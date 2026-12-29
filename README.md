@@ -215,36 +215,14 @@ mounted project directory — no extraction needed.
 After building any image variant, run the full smoke test:
 
 ```bash
-IMAGE=opencode-dev  # or opencode-dev-udi for the UDI variant
-
-# Tool presence checks
-podman run --rm $IMAGE uf --version
-
-# OpenCode pin assertion — the version MUST match the image's declared
-# major (^1. for :v1, ^2. for :v2). Presence alone is not enough: an
-# unpinned install once meant any `:latest` build could ship a different
-# major with no one deciding. CI asserts the pin; do the same locally.
-podman run --rm $IMAGE opencode --version
-podman run --rm $IMAGE dewey --version
-podman run --rm $IMAGE replicator --version
-podman run --rm $IMAGE gaze --version
-
-# Non-root verification
-podman run --rm $IMAGE whoami   # must print "dev" (or "user" for UDI)
-
-# Go toolchain
-podman run --rm $IMAGE go version
-podman run --rm $IMAGE golangci-lint --version
-podman run --rm $IMAGE govulncheck -version
-
-# Node.js toolchain
-podman run --rm $IMAGE node --version
-podman run --rm $IMAGE npm --version
-
-# Git and GitHub CLI
-podman run --rm $IMAGE git --version
-podman run --rm $IMAGE gh --version
+IMAGE=opencode-dev scripts/smoke-test.sh Containerfile
+IMAGE=opencode-dev:v2 scripts/smoke-test.sh Containerfile.v2
+IMAGE=opencode-dev-udi EXPECT_USER=user scripts/smoke-test.sh Containerfile.udi
 ```
+
+It checks that `opencode --version` is exactly the version the Containerfile
+pins, that the other tools run, and that the container isn't root. CI runs the
+same script before it pushes an image.
 
 Build the UDI variant:
 
@@ -257,7 +235,7 @@ podman build -t opencode-dev-udi -f Containerfile.udi .
 | Tag | opencode | Built from | Notes |
 |-----|----------|------------|-------|
 | `:v1`, `:latest`, `:v1-1.19.6` | 1.19.6 | `Containerfile` | Default; `:latest` moves to v2 only at cutover (unbound-force/unbound-force#807) |
-| `:v2`, `:v2-2.6.6` | 2.6.6 | `Containerfile.v2` | For verification and the v2 migration (#797/#798) |
+| `:v2`, `:v2-2.6.6` | 2.6.6 | `Containerfile.v2` | For verification and the v2 migration (unbound-force/unbound-force#797) |
 
 Both variants are multi-arch (linux/arm64+amd64) and carry
 `LABEL io.unbound-force.opencode-version` so tooling can read the pin.
@@ -266,17 +244,28 @@ The two Containerfiles differ only in `ARG OPENCODE_VERSION` (enforced by
 
 ### Running the v2 image against a checkout
 
-Mount a **worktree**, not your main checkout — v2 may write into
-`.opencode/` or next to `opencode.json`, and the files it writes can
-corrupt a v1 checkout (see unbound-force/unbound-force#798).
+Mount a **separate clone**, not your main checkout. v2 may write into
+`.opencode/` or next to `opencode.json`, and that can break a v1 checkout
+(see unbound-force/unbound-force#798). A `git worktree` keeps the files apart
+too, but its `.git` points to a host path that isn't in the container, so git
+fails there.
 
 ```bash
-git worktree add ../my-project.v2 HEAD
-podman run --rm -v ../my-project.v2:/work:Z opencode-dev:v2 uf --version
+git clone ./my-project ./my-project.v2
+podman run -it --rm \
+  --memory 8g --cpus 4 \
+  -v ./my-project.v2:/workspace:Z \
+  quay.io/unbound-force/opencode-dev:v2 bash
+
+# In the container
+opencode --version   # opencode v2.6.6
 ```
 
-Pin checking in CI: `opencode --version` output must match `^1.` (v1
-image) / `^2.` (v2 image), not merely exit 0.
+### Changing a pin
+
+Edit `ARG OPENCODE_VERSION` in the Containerfile, then run
+`scripts/check-opencode-version-pin.sh`. It stops at the first place that
+still has the old version.
 
 ## Repository Structure
 
@@ -289,13 +278,14 @@ devfile-dynamic.yaml       Eclipse Che workspace (UDI + postStart)
 podman-compose.yml         Headless server orchestration
 scripts/
   install-uf-tools.sh      Install all UF tools via go install + npm
-  check-opencode-version-pin.sh  Fails if the two Containerfiles diverge beyond the pin,
-                                  or if CI's smoke drops the major-version assertion
+  check-opencode-version-pin.sh  Check that every OpenCode pin agrees
+  smoke-test.sh            Test a built image against its Containerfile
   entrypoint.sh            Container entrypoint
   extract-changes.sh       Git format-patch extraction
   connect.sh               Host-side attach script
 .github/workflows/
-  build-push.yml           CI: multi-arch build + push to quay.io
+  build-push.yml           CI: multi-arch build + push to quay.io (v1, latest)
+  build-push-v2.yml        CI: the same for the v2 image
 ```
 
 ## Troubleshooting

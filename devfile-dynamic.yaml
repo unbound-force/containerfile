@@ -67,8 +67,8 @@ commands:
           echo "Install attempt $attempt failed, retrying in 5s ..."
           sleep 5
         done
-        # Install OpenCode via official installer
-        if ! curl -fsSL --max-time 60 https://opencode.ai/install | bash; then
+        # Install OpenCode via official installer, pinned to Containerfile's version
+        if ! curl -fsSL --max-time 60 https://opencode.ai/install | bash -s -- --version 1.19.6; then
           echo "WARNING: OpenCode installation failed. Check network access to opencode.ai" >&2
         fi
       workingDir: /projects

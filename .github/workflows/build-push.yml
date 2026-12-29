@@ -4,18 +4,12 @@
 # QEMU), on top of opencode-base, through jflowers/ship's shared
 # container-image.yml: build, smoke test, then one multi-arch manifest.
 #
-# OpenCode version is PINNED (Containerfile ARG OPENCODE_VERSION) and
-# published as two variant images:
-#   :v1 (== :latest until cutover)  — opencode 1.19.6
-#   :v2                             — opencode 2.6.6
-# The smoke step asserts the major version of `opencode --version`
-# (^1. / ^2.), NOT mere tool presence — a drifted pin fails the build.
-# `scripts/check-opencode-version-pin.sh` keeps the two Containerfiles
-# byte-identical except for the pin and fails the PR otherwise.
+# This is the OpenCode v1 image, and "latest" stays v1 until the cutover
+# (unbound-force/unbound-force#807). build-push-v2.yml builds the v2 one.
 #
 # Triggers:
-#   - Push to main: build + push with "latest"/"v1" and "v2" tags
-#   - Version tag (v*): build + push with the version tag, "latest"/"v1", and "v2"
+#   - Push to main: build + push with "latest", "v1" and "v1-<version>"
+#   - Version tag (v*): the same, plus the version tag
 #   - Pull request: build + smoke test only (no push). Chore PRs (Dewey
 #     learnings, toolkit rollout PRs) skip the build: see the scope job.
 #
@@ -46,21 +40,9 @@ jobs:
     permissions:
       contents: read
 
-  # Pin drift is the failure mode this repo already had once (unpinned
-  # installer silently shipping v2). Fail fast, before building.
-  sync-check:
-    name: opencode pin sync
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-      - run: bash scripts/check-opencode-version-pin.sh
-
-  image-v1:
-    name: opencode-dev:v1
-    needs: [scope, sync-check]
+  image:
+    name: opencode-dev
+    needs: scope
     # Pushes (main, tags) build and push whatever scope did; only pull
     # requests consult it.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code == 'true') }}
@@ -71,78 +53,21 @@ jobs:
       tags: ${{ github.ref_type == 'tag' && format('{0} latest v1 v1-1.19.6', github.ref_name) || 'latest v1 v1-1.19.6' }}
       push: ${{ github.event_name == 'push' }}
       smoke: |
-        echo "==> Smoke tests (pin assertion: opencode must be 1.x) ..."
-        podman run --rm "$IMAGE" uf --version
-        OUT=$(podman run --rm "$IMAGE" opencode --version)
-        echo "opencode --version -> $OUT"
-        MAJOR=$(echo "$OUT" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | cut -d. -f1)
-        [ "$MAJOR" = "1" ] || { echo "ERROR: expected opencode 1.x, got '$OUT' (pin drifted?)"; exit 1; }
-        podman run --rm "$IMAGE" dewey version
-        podman run --rm "$IMAGE" replicator --version
-        podman run --rm "$IMAGE" gaze --version
-        podman run --rm "$IMAGE" go version
-        podman run --rm "$IMAGE" golangci-lint --version
-        podman run --rm --entrypoint which "$IMAGE" govulncheck
-        podman run --rm "$IMAGE" node --version
-        podman run --rm "$IMAGE" npm --version
-        podman run --rm "$IMAGE" git --version
-        podman run --rm "$IMAGE" gh --version
-
-        USER_OUTPUT=$(podman run --rm --entrypoint whoami "$IMAGE")
-        if [ "$USER_OUTPUT" != "dev" ]; then
-          echo "ERROR: Expected 'dev' but got '$USER_OUTPUT'"
-          exit 1
-        fi
-        echo "All smoke tests passed"
+        bash scripts/check-opencode-version-pin.sh
+        bash scripts/smoke-test.sh Containerfile
     permissions:
       contents: read
     secrets:
       REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
       REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
 
-  image-v2:
-    name: opencode-dev:v2
-    needs: [scope, sync-check]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code == 'true') }}
-    uses: jflowers/ship/.github/workflows/container-image.yml@89679f740f9a24b84eeb70d28ccefec616313f01 # v0.13.0
-    with:
-      image: quay.io/unbound-force/opencode-dev
-      containerfile: Containerfile.v2
-      tags: ${{ github.ref_type == 'tag' && format('v2 v2-2.6.6') || 'v2 v2-2.6.6' }}
-      push: ${{ github.event_name == 'push' }}
-      smoke: |
-        echo "==> Smoke tests (pin assertion: opencode must be 2.x) ..."
-        podman run --rm "$IMAGE" uf --version
-        OUT=$(podman run --rm "$IMAGE" opencode --version)
-        echo "opencode --version -> $OUT"
-        MAJOR=$(echo "$OUT" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | cut -d. -f1)
-        [ "$MAJOR" = "2" ] || { echo "ERROR: expected opencode 2.x, got '$OUT' (pin drifted?)"; exit 1; }
-        podman run --rm "$IMAGE" dewey version
-        podman run --rm "$IMAGE" replicator --version
-        podman run --rm "$IMAGE" gaze --version
-        podman run --rm "$IMAGE" go version
-        podman run --rm "$IMAGE" git --version
-
-        USER_OUTPUT=$(podman run --rm --entrypoint whoami "$IMAGE")
-        if [ "$USER_OUTPUT" != "dev" ]; then
-          echo "ERROR: Expected 'dev' but got '$USER_OUTPUT'"
-          exit 1
-        fi
-        echo "All smoke tests passed"
-    permissions:
-      contents: read
-    secrets:
-      REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
-      REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
-
-  # Required check. Passes only when scope succeeded, the pin sync check
-  # succeeded, and both image builds ran and passed (code PRs, pushes)
-  # or were skipped (chore PRs). A skipped reusable-workflow job reports
-  # none of its inner checks, and a skipped job counts as passing, so a
-  # failed scope or sync-check job must fail here.
+  # Required check. Passes only when scope succeeded and the image build
+  # ran and passed (code PRs, pushes) or was skipped (chore PRs). A
+  # skipped reusable-workflow job reports none of its inner checks, and a
+  # skipped job counts as passing, so a failed scope job must fail here.
   ci-ok:
     name: CI OK
-    needs: [scope, sync-check, image-v1, image-v2]
+    needs: [scope, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -152,18 +77,14 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           CODE: ${{ needs.scope.outputs.code }}
-          SYNC: ${{ needs.sync-check.result }}
-          IMAGE_V1: ${{ needs.image-v1.result }}
-          IMAGE_V2: ${{ needs.image-v2.result }}
+          IMAGE: ${{ needs.image.result }}
         run: |
-          echo "scope=$SCOPE code=$CODE sync=$SYNC image-v1=$IMAGE_V1 image-v2=$IMAGE_V2"
+          echo "scope=$SCOPE code=$CODE image=$IMAGE"
           [ "$SCOPE" = success ] || { echo "::error::scope: $SCOPE"; exit 1; }
-          [ "$SYNC" = success ] || { echo "::error::sync-check: $SYNC"; exit 1; }
           case "$CODE" in
             true) want=success ;;
             false) want=skipped ;;
             *) echo "::error::scope code '$CODE'"; exit 1 ;;
           esac
-          [ "$IMAGE_V1" = "$want" ] || { echo "::error::image-v1: $IMAGE_V1, want $want"; exit 1; }
-          [ "$IMAGE_V2" = "$want" ] || { echo "::error::image-v2: $IMAGE_V2, want $want"; exit 1; }
+          [ "$IMAGE" = "$want" ] || { echo "::error::opencode-dev: $IMAGE, want $want"; exit 1; }
           echo "CI passed."

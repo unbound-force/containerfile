@@ -74,7 +74,9 @@ RUN /home/user/scripts/install-uf-tools.sh
 #
 # The installer detects architecture automatically and places the binary
 # in ~/.local/bin which is already in PATH.
-# Pinned to v1 — bump only with a deliberate PR.
+# Pinned to the same v1 version as Containerfile.
+# ---------------------------------------------------------------------------
+
 ARG OPENCODE_VERSION=1.19.6
 LABEL io.unbound-force.opencode-version="${OPENCODE_VERSION}" \
       org.opencontainers.image.version="${OPENCODE_VERSION}"

@@ -16,10 +16,8 @@
 
 FROM quay.io/unbound-force/opencode-base:latest
 
-# Pinned opencode version — the sibling variant Containerfile differs
-# ONLY in this ARG default and this comment. Bump deliberately, keep the
-# two files in sync, and let the smoke job assert `opencode --version`
-# reports the expected major (never mere tool presence).
+# Pinned OpenCode version. Containerfile (v1) and Containerfile.v2 differ
+# only in this ARG; scripts/check-opencode-version-pin.sh enforces it.
 ARG OPENCODE_VERSION=1.19.6
 LABEL io.unbound-force.opencode-version="${OPENCODE_VERSION}" \
       org.opencontainers.image.version="${OPENCODE_VERSION}"

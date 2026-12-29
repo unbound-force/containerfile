@@ -32,7 +32,8 @@ deliverables are:
 
 | File | Purpose |
 |------|---------|
-| `Containerfile` | Multi-arch OCI image (Fedora base) |
+| `Containerfile` | Multi-arch OCI image (Fedora base), OpenCode v1 |
+| `Containerfile.v2` | The same image with OpenCode v2 |
 | `Containerfile.udi` | CDE variant (UDI base) |
 | `devfile.yaml` | Eclipse Che workspace (custom image) |
 | `devfile-dynamic.yaml` | Eclipse Che workspace (UDI + postStart) |
@@ -40,8 +41,11 @@ deliverables are:
 | `scripts/entrypoint.sh` | Container entrypoint |
 | `scripts/extract-changes.sh` | Git format-patch extraction |
 | `scripts/connect.sh` | Host-side attach script |
+| `scripts/check-opencode-version-pin.sh` | Check that every OpenCode pin agrees |
+| `scripts/smoke-test.sh` | Test a built image against its Containerfile |
 | `podman-compose.yml` | Headless server orchestration |
-| `.github/workflows/build-push.yml` | CI: multi-arch build + push to quay.io |
+| `.github/workflows/build-push.yml` | CI: multi-arch build + push to quay.io (v1, `latest`) |
+| `.github/workflows/build-push-v2.yml` | CI: the same for the v2 image |
 
 ## Validation
 

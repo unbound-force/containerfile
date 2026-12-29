@@ -1,0 +1,52 @@
+# build-push-v2.yml — Multi-arch OpenCode v2 dev image build and push
+#
+# Same image as build-push.yml, built from Containerfile.v2, for checking
+# the v2 migration (unbound-force/unbound-force#797). Never pushes "latest".
+#
+# This is a separate workflow because container-image.yml names its
+# artifacts after the image. Two calls for opencode-dev in one run upload
+# the same names, and the second upload fails.
+#
+# Triggers:
+#   - Push to main: build + push
+#   - Pull request: build + smoke test only (no push). Chore PRs skip the
+#     build: see the scope job.
+
+name: Build and Push Container Image (OpenCode v2)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    uses: jflowers/ship/.github/workflows/pr-scope.yml@89679f740f9a24b84eeb70d28ccefec616313f01 # v0.13.0
+    permissions:
+      contents: read
+
+  image:
+    name: opencode-dev v2
+    needs: scope
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code == 'true') }}
+    uses: jflowers/ship/.github/workflows/container-image.yml@89679f740f9a24b84eeb70d28ccefec616313f01 # v0.13.0
+    with:
+      image: quay.io/unbound-force/opencode-dev
+      containerfile: Containerfile.v2
+      tags: v2 v2-2.6.6
+      push: ${{ github.event_name == 'push' }}
+      smoke: |
+        bash scripts/check-opencode-version-pin.sh
+        bash scripts/smoke-test.sh Containerfile.v2
+    permissions:
+      contents: read
+    secrets:
+      REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+      REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
