@@ -46,7 +46,7 @@ jobs:
     # Pushes (main, tags) build and push whatever scope did; only pull
     # requests consult it.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.code == 'true') }}
-    uses: jflowers/ship/.github/workflows/container-image.yml@bd62c0986c2bd9a614ed5499cb28ea748117afff # v0.14.1
+    uses: jflowers/ship/.github/workflows/container-image.yml@597a30fc38b5ed107fb7e51997a6911ff6266700 # v0.14.2
     with:
       image: quay.io/unbound-force/opencode-dev
       containerfile: Containerfile
